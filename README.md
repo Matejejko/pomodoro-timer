@@ -14,3 +14,11 @@ kubectl -n pomodoro rollout restart deploy/pomodoro
 ```
 
 Run it from a checkout of this repo. The first line creates or updates the ConfigMap, and the second line reloads the site.
+
+## Test
+
+Needs Node and Playwright (`npm install --global playwright`, then `playwright install chromium`). If Node can't find it, run `export NODE_PATH=$(npm root -g)` first.
+
+```sh
+node --test test/*.test.cjs
+```

@@ -1,7 +1,10 @@
 let timeLeft = 25 * 60;
 let totalTime = 25 * 60;
 let isRunning = false;
+let endsAt; // when the running session ends (ms)
 let timerInterval;
+let ticker;
+let autoStartTimeout;
 let currentMode = 'focus';
 let sessions = 0;
 let totalMinutes = 0;
@@ -91,58 +94,77 @@ function playSound() {
     });
 }
 
+// Browsers slow a hidden page's timers to one a minute; a worker's keep going, so the end isn't late.
+const tickerUrl = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)']));
+
+function inProgress() {
+    return isRunning || timeLeft < totalTime;
+}
+
+function startTimer() {
+    endsAt = Date.now() + timeLeft * 1000;
+    timerInterval = setInterval(tick, 1000);
+    ticker = new Worker(tickerUrl);
+    ticker.onmessage = tick;
+    isRunning = true;
+    document.getElementById('startBtn').textContent = 'Pause';
+}
+
+function stopTimer() {
+    clearInterval(timerInterval);
+    clearTimeout(autoStartTimeout);
+    ticker?.terminate();
+    isRunning = false;
+    document.getElementById('startBtn').textContent = 'Start';
+}
+
+// Reads the clock instead of counting calls, so a late or repeated call does no harm.
+function tick() {
+    if (!isRunning) return;
+
+    const left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+    if (currentMode === 'focus') {
+        totalMinutes += Math.ceil(timeLeft / 60) - Math.ceil(left / 60);
+        updateTotalTime();
+    }
+    timeLeft = left;
+    updateDisplay();
+    if (timeLeft === 0) finishSession();
+}
+
+function finishSession() {
+    stopTimer();
+
+    if (currentMode === 'focus') {
+        sessions++;
+        document.getElementById('sessionCount').textContent = sessions;
+        showNotification('🎉 Focus session complete! Great work!');
+        setMode(sessions % 4 === 0 ? 'long' : 'short');
+    } else {
+        showNotification('✅ Break finished! Ready to focus?');
+        setMode('focus');
+    }
+
+    playSound();
+
+    if (autoStart) autoStartTimeout = setTimeout(toggleTimer, 2000);
+}
+
 function toggleTimer(e) {
     if (e) createRipple(e, e.currentTarget);
 
-    const btn = document.getElementById('startBtn');
     const timerCircle = document.getElementById('timerCircle');
 
     if (isRunning) {
-        clearInterval(timerInterval);
-        btn.textContent = 'Start';
-        isRunning = false;
+        tick();
+        if (!isRunning) return; // it had already run out
+        stopTimer();
         showNotification('Timer paused');
     } else {
+        clearTimeout(autoStartTimeout);
         timerCircle.classList.add('pulse');
         setTimeout(() => timerCircle.classList.remove('pulse'), 600);
-
-        timerInterval = setInterval(() => {
-            if (timeLeft > 0) {
-                timeLeft--;
-                if (timeLeft % 60 === 0 && currentMode === 'focus') {
-                    totalMinutes++;
-                    updateTotalTime();
-                }
-                updateDisplay();
-            } else {
-                clearInterval(timerInterval);
-                isRunning = false;
-                btn.textContent = 'Start';
-
-                if (currentMode === 'focus') {
-                    sessions++;
-                    document.getElementById('sessionCount').textContent = sessions;
-                    showNotification('🎉 Focus session complete! Great work!');
-                } else {
-                    showNotification('✅ Break finished! Ready to focus?');
-                }
-
-                playSound();
-
-                if (autoStart) {
-                    setTimeout(() => {
-                        if (currentMode === 'focus') {
-                            setMode(sessions % 4 === 0 ? 'long' : 'short');
-                        } else {
-                            setMode('focus');
-                        }
-                        toggleTimer();
-                    }, 2000);
-                }
-            }
-        }, 1000);
-        btn.textContent = 'Pause';
-        isRunning = true;
+        startTimer();
         showNotification('Timer started!');
     }
 }
@@ -150,9 +172,8 @@ function toggleTimer(e) {
 function resetTimer(e) {
     if (e) createRipple(e, e.currentTarget);
 
-    clearInterval(timerInterval);
-    isRunning = false;
-    document.getElementById('startBtn').textContent = 'Start';
+    stopTimer();
+    totalTime = modes[currentMode].time;
     timeLeft = totalTime;
     updateDisplay();
     showNotification('Timer reset');
@@ -188,34 +209,36 @@ function toggleSettings() {
 }
 
 function saveSettings() {
-    const focusTime = parseInt(document.getElementById('focusTime').value);
-    const shortBreak = parseInt(document.getElementById('shortBreak').value);
-    const longBreak = parseInt(document.getElementById('longBreak').value);
+    const invalid = [...document.querySelectorAll('.settings-panel input')].find(input => !input.reportValidity());
+    if (invalid) return;
 
-    modes.focus.time = focusTime * 60;
-    modes.short.time = shortBreak * 60;
-    modes.long.time = longBreak * 60;
+    const idle = !inProgress();
+    modes.focus.time = document.getElementById('focusTime').value * 60;
+    modes.short.time = document.getElementById('shortBreak').value * 60;
+    modes.long.time = document.getElementById('longBreak').value * 60;
 
     autoStart = document.getElementById('autoStart').checked;
     soundEnabled = document.getElementById('soundEnabled').checked;
     notificationsEnabled = document.getElementById('notificationsEnabled').checked;
 
-    if (currentMode === 'focus') {
-        totalTime = modes.focus.time;
-    } else if (currentMode === 'short') {
-        totalTime = modes.short.time;
-    } else {
-        totalTime = modes.long.time;
+    // a session in progress keeps its length
+    if (idle) {
+        totalTime = modes[currentMode].time;
+        timeLeft = totalTime;
+        updateDisplay();
     }
-
-    timeLeft = totalTime;
-    updateDisplay();
 
     toggleSettings();
     showNotification('⚙️ Settings saved successfully!');
 }
 
+// A clicked button would keep the focus, and Space would press it again instead of starting the timer.
+document.addEventListener('click', (e) => {
+    if (e.detail) e.target.closest('button')?.blur();
+});
+
 document.addEventListener('keydown', (e) => {
+    if (e.target.closest('button, input')) return;
     if (e.code === 'Space' && document.getElementById('settingsPanel').classList.contains('active') === false) {
         e.preventDefault();
         toggleTimer();
