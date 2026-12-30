@@ -103,3 +103,96 @@ test('Space presses the focused button, else starts the timer', async () => {
     await page.keyboard.press('Space');
     assert.equal(await state(), 'Short Break 05:00 Pause');
 });
+
+test('a reload keeps settings and stats, not unsaved edits', async () => {
+    const { page, state, text, saveFocus } = await open();
+    await page.click('.settings-btn');
+    await page.uncheck('#autoStart');
+    await page.click('.settings-btn');
+    await saveFocus('1');
+    await page.click('.settings-btn');
+    await page.fill('#focusTime', '99');
+    await page.click('#startBtn');
+    await page.clock.runFor(61_000);
+    await page.reload();
+    assert.equal(await state(), 'Focus Time 01:00 Start');
+    assert.equal(await text('#sessionCount'), '1');
+    assert.equal(await text('#totalTime'), '0h 1m');
+    assert.equal(await page.isChecked('#autoStart'), false);
+});
+
+test('damaged saved data falls back to the defaults', async () => {
+    const { page, state, text } = await open();
+    for (const [settings, stats] of [['{', '{'], ['null', '[]'], ['{"focusTime":"-5","shortBreak":"x"}', '{"sessions":"x"}']]) {
+        await page.evaluate(([a, b]) => {
+            localStorage.setItem('pomodoro.settings', a);
+            localStorage.setItem('pomodoro.stats', b);
+        }, [settings, stats]);
+        await page.reload();
+        assert.equal(await state(), 'Focus Time 25:00 Start');
+        assert.equal(await text('#sessionCount'), '0');
+    }
+});
+
+test('another tab sees new stats', async () => {
+    const { page, text, saveFocus } = await open();
+    const other = await page.context().newPage();
+    await other.goto(url);
+    await saveFocus('1');
+    await page.click('#startBtn');
+    await page.clock.runFor(60_500);
+    assert.equal(await text('#sessionCount'), '1');
+    await other.waitForFunction(() => document.getElementById('sessionCount').textContent === '1' && modes.focus.time === 60);
+});
+
+test('switching mode in a session asks first', async () => {
+    const { page, state } = await open();
+    let answer = 'dismiss';
+    let asked = 0;
+    page.on('dialog', dialog => { asked++; return dialog[answer](); });
+    await page.click('.mode-btn:text("Long Break")');
+    assert.equal(asked, 0);
+    await page.click('.mode-btn:text("Focus")');
+    await page.click('#startBtn');
+    await page.clock.runFor(60_000);
+    await page.click('.mode-btn:text("Focus")');
+    assert.equal(asked, 0);
+    await page.click('.mode-btn:text("Short Break")');
+    assert.equal(await state(), 'Focus Time 24:00 Pause');
+    answer = 'accept';
+    await page.click('.mode-btn:text("Short Break")');
+    assert.equal(await state(), 'Short Break 05:00 Start');
+    assert.equal(asked, 2);
+});
+
+test('a session that ends while the question is open still counts', async () => {
+    const { page, state, text } = await open();
+    await page.click('#startBtn');
+    await page.evaluate(() => { window.confirm = () => { endsAt = Date.now(); return true; }; });
+    await page.click('.mode-btn:text("Long Break")');
+    assert.equal(await text('#sessionCount'), '1');
+    await page.clock.runFor(5000);
+    assert.equal(await state(), 'Long Break 15:00 Start');
+});
+
+test('a desktop notification comes only when you are elsewhere, and its failure does not stop the timer', async () => {
+    for (const [focused, broken, expected] of [[false, false, 1], [true, false, 0], [false, true, 0]]) {
+        const { page, state, saveFocus } = await open();
+        await page.evaluate(([focused, broken]) => {
+            window.sent = [];
+            document.hasFocus = () => focused;
+            window.Notification = class {
+                static permission = 'granted';
+                constructor(message) {
+                    if (broken) throw new TypeError('Illegal constructor');
+                    window.sent.push(message);
+                }
+            };
+        }, [focused, broken]);
+        await saveFocus('1');
+        await page.click('#startBtn');
+        await page.clock.runFor(63_000);
+        assert.equal(await page.evaluate(() => window.sent.length), expected);
+        assert.equal(await state(), 'Short Break 04:59 Pause');
+    }
+});

@@ -4,7 +4,8 @@ let isRunning = false;
 let endsAt; // when the running session ends (ms)
 let timerInterval;
 let ticker;
-let autoStartTimeout;
+let autoStartAt; // when the next session starts by itself (ms)
+let notificationTimeout;
 let currentMode = 'focus';
 let sessions = 0;
 let totalMinutes = 0;
@@ -23,6 +24,43 @@ const radius = circle.r.baseVal.value;
 const circumference = radius * 2 * Math.PI;
 circle.style.strokeDasharray = `${circumference} ${circumference}`;
 circle.style.strokeDashoffset = 0;
+
+const settingsInputs = [...document.querySelectorAll('.settings-panel input')];
+
+function read(key) {
+    try {
+        return JSON.parse(localStorage.getItem(key)) || {};
+    } catch {
+        return {}; // storage blocked or damaged: use the defaults
+    }
+}
+
+function store(key, data) {
+    try {
+        localStorage.setItem(key, JSON.stringify(data));
+    } catch { /* storage blocked or full: the timer still works */ }
+}
+
+function loadStats() {
+    const saved = read('pomodoro.stats');
+    sessions = Number(saved.sessions) || 0;
+    totalMinutes = Number(saved.totalMinutes) || 0;
+    document.getElementById('sessionCount').textContent = sessions;
+    updateTotalTime();
+}
+
+function loadSettings() {
+    const saved = read('pomodoro.settings');
+    settingsInputs.forEach(input => {
+        if (input.type === 'checkbox') {
+            input.checked = saved[input.id] ?? input.defaultChecked;
+        } else {
+            input.value = saved[input.id] ?? input.defaultValue;
+            if (!input.checkValidity()) input.value = input.defaultValue;
+        }
+    });
+    applySettings();
+}
 
 function createRipple(e, button) {
     const rect = button.getBoundingClientRect();
@@ -46,7 +84,23 @@ function showNotification(message) {
     const notif = document.getElementById('notification');
     notif.textContent = message;
     notif.classList.add('show');
-    setTimeout(() => notif.classList.remove('show'), 3000);
+    clearTimeout(notificationTimeout);
+    notificationTimeout = setTimeout(() => notif.classList.remove('show'), 3000);
+}
+
+function askForNotifications() {
+    if (notificationsEnabled && 'Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+    }
+}
+
+// In the page, and on the desktop when you are elsewhere.
+function announce(message) {
+    showNotification(message);
+    if (!notificationsEnabled || document.hasFocus() || !('Notification' in window) || Notification.permission !== 'granted') return;
+    try {
+        new Notification(message).onclick = () => window.focus();
+    } catch { /* shortcut: Chrome on Android only allows these from a service worker, add one if phones need them */ }
 }
 
 function setProgress(percent) {
@@ -101,31 +155,43 @@ function inProgress() {
     return isRunning || timeLeft < totalTime;
 }
 
-function startTimer() {
-    endsAt = Date.now() + timeLeft * 1000;
+function startTicking() {
     timerInterval = setInterval(tick, 1000);
     ticker = new Worker(tickerUrl);
     ticker.onmessage = tick;
+}
+
+function startTimer() {
+    stopTimer();
+    endsAt = Date.now() + timeLeft * 1000;
+    startTicking();
     isRunning = true;
     document.getElementById('startBtn').textContent = 'Pause';
 }
 
 function stopTimer() {
     clearInterval(timerInterval);
-    clearTimeout(autoStartTimeout);
     ticker?.terminate();
+    autoStartAt = null;
     isRunning = false;
     document.getElementById('startBtn').textContent = 'Start';
 }
 
 // Reads the clock instead of counting calls, so a late or repeated call does no harm.
 function tick() {
-    if (!isRunning) return;
+    if (!isRunning) {
+        if (autoStartAt && Date.now() >= autoStartAt) toggleTimer();
+        return;
+    }
 
     const left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
     if (currentMode === 'focus') {
-        totalMinutes += Math.ceil(timeLeft / 60) - Math.ceil(left / 60);
-        updateTotalTime();
+        const minutes = Math.ceil(timeLeft / 60) - Math.ceil(left / 60);
+        if (minutes) {
+            totalMinutes += minutes;
+            updateTotalTime();
+            store('pomodoro.stats', { sessions, totalMinutes });
+        }
     }
     timeLeft = left;
     updateDisplay();
@@ -137,17 +203,21 @@ function finishSession() {
 
     if (currentMode === 'focus') {
         sessions++;
+        store('pomodoro.stats', { sessions, totalMinutes });
         document.getElementById('sessionCount').textContent = sessions;
-        showNotification('🎉 Focus session complete! Great work!');
+        announce('🎉 Focus session complete! Great work!');
         setMode(sessions % 4 === 0 ? 'long' : 'short');
     } else {
-        showNotification('✅ Break finished! Ready to focus?');
+        announce('✅ Break finished! Ready to focus?');
         setMode('focus');
     }
 
     playSound();
 
-    if (autoStart) autoStartTimeout = setTimeout(toggleTimer, 2000);
+    if (autoStart) {
+        autoStartAt = Date.now() + 2000;
+        startTicking();
+    }
 }
 
 function toggleTimer(e) {
@@ -161,11 +231,11 @@ function toggleTimer(e) {
         stopTimer();
         showNotification('Timer paused');
     } else {
-        clearTimeout(autoStartTimeout);
         timerCircle.classList.add('pulse');
         setTimeout(() => timerCircle.classList.remove('pulse'), 600);
         startTimer();
         showNotification('Timer started!');
+        askForNotifications();
     }
 }
 
@@ -180,25 +250,22 @@ function resetTimer(e) {
 }
 
 function setMode(mode, e) {
-    if (e) createRipple(e, e.currentTarget);
-    if (isRunning && !autoStart) return;
+    if (e) {
+        createRipple(e, e.currentTarget);
+        if (mode === currentMode) return;
+        if (inProgress() && !confirm(`Switch to ${modes[mode].label}? You will lose your progress in this session.`)) return;
+        tick(); // counts a session that ended while the question was open
+        stopTimer();
+    }
 
     currentMode = mode;
     totalTime = modes[mode].time;
     timeLeft = totalTime;
 
     document.querySelector('.mode').textContent = modes[mode].label;
-    document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.remove('active'));
-
-    if (e) {
-        e.currentTarget.classList.add('active');
-    } else {
-        document.querySelectorAll('.mode-btn').forEach(btn => {
-            if (btn.textContent.toLowerCase().includes(mode === 'short' ? 'short' : mode === 'long' ? 'long' : 'focus')) {
-                btn.classList.add('active');
-            }
-        });
-    }
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.textContent.toLowerCase().includes(mode));
+    });
 
     updateDisplay();
 }
@@ -208,10 +275,7 @@ function toggleSettings() {
     panel.classList.toggle('active');
 }
 
-function saveSettings() {
-    const invalid = [...document.querySelectorAll('.settings-panel input')].find(input => !input.reportValidity());
-    if (invalid) return;
-
+function applySettings() {
     const idle = !inProgress();
     modes.focus.time = document.getElementById('focusTime').value * 60;
     modes.short.time = document.getElementById('shortBreak').value * 60;
@@ -227,9 +291,19 @@ function saveSettings() {
         timeLeft = totalTime;
         updateDisplay();
     }
+}
+
+function saveSettings() {
+    if (settingsInputs.find(input => !input.reportValidity())) return;
+
+    applySettings();
+    store('pomodoro.settings', Object.fromEntries(
+        settingsInputs.map(input => [input.id, input.type === 'checkbox' ? input.checked : input.value])
+    ));
 
     toggleSettings();
     showNotification('⚙️ Settings saved successfully!');
+    askForNotifications();
 }
 
 // A clicked button would keep the focus, and Space would press it again instead of starting the timer.
@@ -245,5 +319,11 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-updateDisplay();
-updateTotalTime();
+// another tab saved something (no key: it cleared everything)
+window.addEventListener('storage', (e) => {
+    if (e.key !== 'pomodoro.settings') loadStats();
+    if (e.key !== 'pomodoro.stats') loadSettings();
+});
+
+loadStats();
+loadSettings();

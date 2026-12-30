@@ -15,6 +15,9 @@ kubectl -n pomodoro rollout restart deploy/pomodoro
 
 Run it from a checkout of this repo. The first line creates or updates the ConfigMap, and the second line reloads the site.
 
+Settings, sessions and total time are saved in the browser (`localStorage`), one set per browser and address.
+Desktop notifications need HTTPS (or `localhost`) and your permission; Chrome on Android doesn't show them.
+
 ## Test
 
 Needs Node and Playwright (`npm install --global playwright`, then `playwright install chromium`). If Node can't find it, run `export NODE_PATH=$(npm root -g)` first.
