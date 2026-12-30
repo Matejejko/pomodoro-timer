@@ -13,10 +13,10 @@
     --r-ctl: 6px;
     --r-float: 12px;
     --gap: clamp(.5rem, 2svh, 1.25rem);
-    --ring: clamp(7.5rem, min(66vw, 76svh - 15.5rem), 20rem); /* what the rest of the card leaves free */
+    /* only the timer grows with the screen: at most what the rest of the card leaves free */
+    --ring: clamp(7.5rem, min(66vw, 76svh - 15.5rem, max(20rem, 36svh)), 36rem);
+    --controls: 22rem;
     color-scheme: light dark;
-    /* everything is in rem, so the whole app grows on large screens */
-    font-size: clamp(100%, min(2.2vw, 1.8svh), 250%);
 }
 
 :root[data-theme="dark"] {
@@ -53,7 +53,7 @@ body {
     position: relative;
     text-align: center;
     width: 100%;
-    max-width: 32rem;
+    max-width: calc(max(var(--controls), var(--ring)) + 4rem + 2px); /* 2px: its border */
     padding: clamp(.75rem, 4svh, 2rem) clamp(1rem, 5vw, 2rem);
     background: var(--sheet);
     border: 1px solid var(--line);
@@ -165,6 +165,14 @@ button:hover {
     background: currentColor;
     opacity: 0;
     pointer-events: none;
+}
+
+.controls,
+.mode-selector,
+.info-row {
+    max-width: var(--controls);
+    margin-inline: auto;
+    width: 100%;
 }
 
 .controls {
@@ -333,6 +341,7 @@ button:hover {
     .container {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
         column-gap: 1.5rem;
         max-width: 48rem;
         padding: clamp(.75rem, 4svh, 1.5rem) 1.25rem;
@@ -375,9 +384,10 @@ button:hover {
 @media (min-width: 900px) {
     .container:has(> .settings-panel.active) {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, max(var(--controls), var(--ring))) minmax(0, 24rem);
         column-gap: 2rem;
-        max-width: 60rem;
+        width: auto;
+        max-width: none;
     }
 
     .container > .settings-panel {
@@ -409,10 +419,24 @@ button:hover {
     .container:has(> .settings-panel.active) {
         grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
         column-gap: 1.25rem;
+        width: 100%;
+        max-width: 60rem;
     }
 
     .container > .settings-panel {
         padding-left: 1.25rem;
+    }
+}
+
+/* a mouse needs less room than a finger */
+@media (min-width: 900px) and (pointer: fine) {
+    button,
+    .setting-group input[type="number"] {
+        min-height: 2.25rem;
+    }
+
+    .checkbox-group label {
+        padding: .4rem 0;
     }
 }
 

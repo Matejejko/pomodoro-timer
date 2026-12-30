@@ -34,7 +34,7 @@ remembers your sessions, and looks at home on anything from a small phone to a 4
   another window.
 - 💾 **Remembers.** Your settings, sessions and total time stay in the browser, and a running or paused session
   survives a reload.
-- 📱 **Fits every screen.** Everything scales with the window. On a phone held sideways the controls move next to
+- 📱 **Fits every screen.** The timer grows with the window, the buttons keep a handy size. On a phone held sideways the controls move next to
   the timer, and on a wide screen the settings open beside it.
 - 🌓 **Light or dark.** It follows your system, and one button switches it.
 - 🎨 **Warm paper, one orange.** The colours and dots come from [Shiori](https://github.com/Matejejko/shiori).

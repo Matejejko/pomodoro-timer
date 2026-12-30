@@ -215,6 +215,18 @@ test('the timer fits the screen without scrolling, and nothing covers the settin
     }
 });
 
+test('on a large screen the timer grows, the buttons do not', async () => {
+    const sizes = [];
+    for (const viewport of [{ width: 1366, height: 650 }, { width: 2560, height: 1300 }]) {
+        const { page } = await open();
+        await page.setViewportSize(viewport);
+        sizes.push([await page.locator('#timerCircle').boundingBox(), await page.locator('#startBtn').boundingBox()]);
+    }
+    const [[ring, button], [largeRing, largeButton]] = sizes;
+    assert.ok(largeRing.width > ring.width * 1.5);
+    assert.deepEqual([largeButton.width, largeButton.height], [button.width, button.height]);
+});
+
 test('damaged saved data falls back to the defaults', async () => {
     const { page, state, text } = await open();
     for (const [settings, stats] of [['{', '{'], ['null', '[]'], ['{"focusTime":"-5","shortBreak":"x"}', '{"sessions":"x"}']]) {
