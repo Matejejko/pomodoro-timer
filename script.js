@@ -1,5 +1,5 @@
-let timeLeft = 25 * 60;
-let totalTime = 25 * 60;
+let timeLeft;
+let totalTime;
 let isRunning = false;
 let endsAt; // when the running session ends (ms)
 let timerInterval;
@@ -9,14 +9,15 @@ let notificationTimeout;
 let currentMode = 'focus';
 let sessions = 0;
 let totalMinutes = 0;
-let autoStart = true;
-let soundEnabled = true;
-let notificationsEnabled = true;
+let autoStart;
+let soundEnabled;
+let notificationsEnabled;
 
+// the times come from the settings form
 let modes = {
-    focus: { time: 25 * 60, label: 'Focus Time' },
-    short: { time: 5 * 60, label: 'Short Break' },
-    long: { time: 15 * 60, label: 'Long Break' }
+    focus: { label: 'Focus Time' },
+    short: { label: 'Short Break' },
+    long: { label: 'Long Break' }
 };
 
 const circle = document.querySelector('.progress-ring-circle');
@@ -27,17 +28,17 @@ circle.style.strokeDashoffset = 0;
 
 const settingsInputs = [...document.querySelectorAll('.settings-panel input')];
 
-function read(key) {
+function read(key, storage = 'localStorage') {
     try {
-        return JSON.parse(localStorage.getItem(key)) || {};
+        return JSON.parse(window[storage].getItem(key)) || {};
     } catch {
         return {}; // storage blocked or damaged: use the defaults
     }
 }
 
-function store(key, data) {
+function store(key, data, storage = 'localStorage') {
     try {
-        localStorage.setItem(key, JSON.stringify(data));
+        window[storage].setItem(key, JSON.stringify(data));
     } catch { /* storage blocked or full: the timer still works */ }
 }
 
@@ -60,6 +61,22 @@ function loadSettings() {
         }
     });
     applySettings();
+}
+
+// Picks the session up after a reload. Per tab, so two tabs don't count the same session.
+function loadSession(saved) {
+    if (!modes[saved.mode]) return;
+
+    setMode(saved.mode);
+    if (saved.endsAt || saved.timeLeft < saved.totalTime) {
+        totalTime = saved.totalTime;
+        timeLeft = saved.timeLeft;
+        updateDisplay();
+    }
+    if (saved.endsAt) {
+        startTimer(saved.endsAt);
+        tick();
+    }
 }
 
 function createRipple(e, button) {
@@ -85,7 +102,10 @@ function showNotification(message) {
     notif.textContent = message;
     notif.classList.add('show');
     clearTimeout(notificationTimeout);
-    notificationTimeout = setTimeout(() => notif.classList.remove('show'), 3000);
+    notificationTimeout = setTimeout(() => {
+        notif.classList.remove('show');
+        notif.textContent = '';
+    }, 3000);
 }
 
 function askForNotifications() {
@@ -111,13 +131,14 @@ function setProgress(percent) {
 function updateDisplay() {
     const minutes = Math.floor(timeLeft / 60);
     const seconds = timeLeft % 60;
-    document.querySelector('.timer-display').textContent =
-        `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    const time = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    document.querySelector('.timer-display').textContent = time;
+    document.title = `${time} - Pomodoro`;
 
     const percent = ((totalTime - timeLeft) / totalTime) * 100;
     setProgress(percent);
 
-    document.title = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')} - Pomodoro`;
+    store('pomodoro.session', { mode: currentMode, totalTime, timeLeft, endsAt: isRunning ? endsAt : null }, 'sessionStorage');
 }
 
 function updateTotalTime() {
@@ -146,6 +167,8 @@ function playSound() {
         oscillator.start(audioContext.currentTime + delay);
         oscillator.stop(audioContext.currentTime + delay + 0.3);
     });
+
+    setTimeout(() => audioContext.close(), 2000); // else it keeps running
 }
 
 // Browsers slow a hidden page's timers to one a minute; a worker's keep going, so the end isn't late.
@@ -161,11 +184,12 @@ function startTicking() {
     ticker.onmessage = tick;
 }
 
-function startTimer() {
+function startTimer(end = Date.now() + timeLeft * 1000) {
     stopTimer();
-    endsAt = Date.now() + timeLeft * 1000;
+    endsAt = end;
     startTicking();
     isRunning = true;
+    updateDisplay();
     document.getElementById('startBtn').textContent = 'Pause';
 }
 
@@ -229,6 +253,7 @@ function toggleTimer(e) {
         tick();
         if (!isRunning) return; // it had already run out
         stopTimer();
+        updateDisplay();
         showNotification('Timer paused');
     } else {
         timerCircle.classList.add('pulse');
@@ -264,7 +289,7 @@ function setMode(mode, e) {
 
     document.querySelector('.mode').textContent = modes[mode].label;
     document.querySelectorAll('.mode-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.textContent.toLowerCase().includes(mode));
+        btn.setAttribute('aria-pressed', btn.textContent.toLowerCase().includes(mode));
     });
 
     updateDisplay();
@@ -272,7 +297,7 @@ function setMode(mode, e) {
 
 function toggleSettings() {
     const panel = document.getElementById('settingsPanel');
-    panel.classList.toggle('active');
+    document.querySelector('.settings-btn').setAttribute('aria-expanded', panel.classList.toggle('active'));
 }
 
 function applySettings() {
@@ -302,7 +327,10 @@ function saveSettings() {
     ));
 
     toggleSettings();
-    showNotification('⚙️ Settings saved successfully!');
+    const blocked = !window.isSecureContext || !('Notification' in window) || Notification.permission === 'denied';
+    showNotification(notificationsEnabled && blocked
+        ? '⚙️ Settings saved. Your browser blocks desktop notifications here.'
+        : '⚙️ Settings saved successfully!');
     askForNotifications();
 }
 
@@ -325,5 +353,7 @@ window.addEventListener('storage', (e) => {
     if (e.key !== 'pomodoro.stats') loadSettings();
 });
 
+const savedSession = read('pomodoro.session', 'sessionStorage'); // before the first updateDisplay() replaces it
 loadStats();
 loadSettings();
+loadSession(savedSession);

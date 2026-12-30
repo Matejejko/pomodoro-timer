@@ -180,7 +180,7 @@ button:hover {
     outline-offset: -4px;
 }
 
-.mode-btn.active {
+.mode-btn[aria-pressed="true"] {
     background: var(--ai-soft);
     font-weight: 600;
 }
@@ -272,8 +272,10 @@ button:hover {
     margin-top: 1rem;
 }
 
+/* hidden by opacity: screen readers skip messages in a display: none element */
 .notification {
-    display: none;
+    opacity: 0;
+    pointer-events: none;
     position: fixed;
     top: 1rem;
     right: 1rem;
@@ -288,7 +290,7 @@ button:hover {
 }
 
 .notification.show {
-    display: block;
+    opacity: 1;
 }
 
 /* short and wide (a phone on its side): the timer on the left, everything else on the right */

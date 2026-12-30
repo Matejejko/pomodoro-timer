@@ -115,10 +115,73 @@ test('a reload keeps settings and stats, not unsaved edits', async () => {
     await page.click('#startBtn');
     await page.clock.runFor(61_000);
     await page.reload();
-    assert.equal(await state(), 'Focus Time 01:00 Start');
+    assert.equal(await state(), 'Short Break 05:00 Start');
+    assert.equal(await page.inputValue('#focusTime'), '1');
     assert.equal(await text('#sessionCount'), '1');
     assert.equal(await text('#totalTime'), '0h 1m');
     assert.equal(await page.isChecked('#autoStart'), false);
+});
+
+test('a reload keeps the session, running, paused or just ended', async () => {
+    const { page, state, text } = await open();
+    await page.click('#startBtn');
+    await page.clock.fastForward(10 * 60_000 + 30_000);
+    await page.reload();
+    assert.match(await state(), /^Focus Time 14:(30|2\d) Pause$/); // real seconds pass during the reload
+    await page.click('#startBtn');
+    const paused = await state();
+    await page.reload();
+    await page.clock.runFor(60_000);
+    assert.equal(await state(), paused);
+    assert.equal(await text('#totalTime'), '0h 10m');
+
+    await page.click('#startBtn');
+    await page.evaluate(() => {
+        const saved = JSON.parse(sessionStorage.getItem('pomodoro.session'));
+        window.addEventListener('pagehide', () => sessionStorage.setItem('pomodoro.session', JSON.stringify({ ...saved, endsAt: Date.now() - 5000 })));
+    });
+    await page.reload();
+    assert.equal(await state(), 'Short Break 05:00 Start');
+    assert.equal(await text('#sessionCount'), '1');
+    assert.equal(await text('#totalTime'), '0h 25m');
+    const other = await page.context().newPage();
+    await other.goto(url);
+    assert.equal((await other.textContent('.mode')).trim(), 'Focus Time');
+});
+
+test('saving says when desktop notifications are blocked', async () => {
+    for (const [permission, blocked] of [['denied', true], ['granted', false]]) {
+        const { page, text, saveFocus } = await open();
+        await page.evaluate((permission) => { window.Notification = { permission }; }, permission);
+        await saveFocus('30');
+        assert.equal((await text('#notification')).includes('blocks'), blocked);
+    }
+});
+
+test('the alarm closes its audio', async () => {
+    const { page, saveFocus } = await open();
+    await page.evaluate(() => {
+        window.contexts = [];
+        const Original = AudioContext;
+        window.AudioContext = class extends Original { constructor() { super(); window.contexts.push(this); } };
+    });
+    await saveFocus('1');
+    await page.click('#startBtn');
+    await page.clock.runFor(63_000);
+    await page.waitForFunction(() => contexts.length === 1 && contexts[0].state === 'closed');
+});
+
+test('screen readers get the messages, the mode and the open panel', async () => {
+    const { page } = await open();
+    await page.click('.mode-btn:text("Long Break")');
+    await page.click('.settings-btn');
+    await page.getByRole('button', { name: 'Long Break', pressed: true }).waitFor();
+    assert.equal(await page.getByRole('button', { pressed: true }).count(), 1);
+    await page.getByRole('button', { name: /Settings/, expanded: true }).waitFor();
+    await page.click('#startBtn');
+    assert.equal(await page.getByRole('status').textContent(), 'Timer started!');
+    await page.clock.runFor(3500);
+    assert.equal(await page.getByRole('status').textContent(), '');
 });
 
 test('damaged saved data falls back to the defaults', async () => {

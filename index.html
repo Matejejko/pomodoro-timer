@@ -9,7 +9,7 @@
         <script defer src="script.js"></script>
     </head>
     <body>
-        <div class="notification" id="notification"></div>
+        <div class="notification" id="notification" role="status"></div>
 
         <div class="container">
             <h1>Pomodoro</h1>
@@ -56,15 +56,16 @@
 
             <div class="mode-selector">
                 <button
-                    class="mode-btn active"
+                    class="mode-btn"
+                    aria-pressed="true"
                     onclick="setMode('focus', event)"
                 >
                     Focus
                 </button>
-                <button class="mode-btn" onclick="setMode('short', event)">
+                <button class="mode-btn" aria-pressed="false" onclick="setMode('short', event)">
                     Short Break
                 </button>
-                <button class="mode-btn" onclick="setMode('long', event)">
+                <button class="mode-btn" aria-pressed="false" onclick="setMode('long', event)">
                     Long Break
                 </button>
             </div>
@@ -80,7 +81,7 @@
                 </div>
             </div>
 
-            <button class="settings-btn" onclick="toggleSettings()">
+            <button class="settings-btn" aria-expanded="false" onclick="toggleSettings()">
                 ⚙️ Settings
             </button>
 
