@@ -16,7 +16,7 @@ remembers your sessions, and looks at home on anything from a small phone to a 4
 
 <br>
 
-<img src="docs/screenshots/hero.webp" alt="The timer in dark and light: 14:28 left of a focus session, 3 sessions done, 1h 25m in total">
+<img src="docs/screenshots/hero.webp" alt="The timer in dark and light: 14:27 left of a focus session, 3 sessions done, 1h 25m in total">
 
 <sub>Left dark, right light: it follows your system.</sub>
 
@@ -62,7 +62,7 @@ remembers your sessions, and looks at home on anything from a small phone to a 4
 
 Open `index.html` in a browser, or [put it on a server](#deploy). Then press **Start**, or the space bar.
 
-| | |
+| Button | What it does |
 |---|---|
 | ▶️ **Start / Pause** | The button, or <kbd>Space</kbd> while the settings are closed |
 | ↩️ **Reset** | Puts the current session back to its full length |
