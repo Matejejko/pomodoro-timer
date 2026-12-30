@@ -2,9 +2,15 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Pomodoro Timer</title>
-        <link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
+        <link rel="shortcut icon" href="favicon.ico?v=2" type="image/x-icon" />
+        <script>
+            // here, not in script.js: before the first paint, so the page doesn't flash
+            try {
+                document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('pomodoro.look')).theme;
+            } catch { /* nothing chosen: follow the system */ }
+        </script>
         <link rel="stylesheet" href="style.css" />
         <script defer src="script.js"></script>
     </head>
@@ -12,6 +18,14 @@
         <div class="notification" id="notification" role="status"></div>
 
         <div class="container">
+            <button
+                class="theme-btn"
+                aria-label="Switch between light and dark"
+                title="Switch between light and dark"
+                onclick="toggleTheme()"
+            >
+                🌓
+            </button>
             <h1>Pomodoro</h1>
             <div class="mode">Focus Time</div>
 

@@ -295,9 +295,18 @@ function setMode(mode, e) {
     updateDisplay();
 }
 
+function toggleTheme() {
+    const look = document.documentElement.dataset;
+    const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    const theme = (look.theme || system) === 'dark' ? 'light' : 'dark';
+    look.theme = theme === system ? '' : theme; // back on the system's side: follow it again
+    store('pomodoro.look', { theme: look.theme });
+}
+
 function toggleSettings() {
     const panel = document.getElementById('settingsPanel');
     document.querySelector('.settings-btn').setAttribute('aria-expanded', panel.classList.toggle('active'));
+    panel.scrollIntoView({ block: 'nearest' }); // on a phone it opens below the screen
 }
 
 function applySettings() {
@@ -351,6 +360,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('storage', (e) => {
     if (e.key !== 'pomodoro.settings') loadStats();
     if (e.key !== 'pomodoro.stats') loadSettings();
+    document.documentElement.dataset.theme = read('pomodoro.look').theme ?? '';
 });
 
 const savedSession = read('pomodoro.session', 'sessionStorage'); // before the first updateDisplay() replaces it

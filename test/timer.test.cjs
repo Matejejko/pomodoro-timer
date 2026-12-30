@@ -184,6 +184,37 @@ test('screen readers get the messages, the mode and the open panel', async () =>
     assert.equal(await page.getByRole('status').textContent(), '');
 });
 
+test('the theme button switches, is remembered, and follows the system again', async () => {
+    const { page } = await open();
+    const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const [light, dark] = ['rgb(243, 236, 226)', 'rgb(23, 22, 20)'];
+    await page.emulateMedia({ colorScheme: 'light' });
+    assert.equal(await paper(), light);
+    await page.click('.theme-btn');
+    assert.equal(await paper(), dark);
+    await page.reload();
+    assert.equal(await paper(), dark);
+    await page.click('.theme-btn');
+    assert.equal(await paper(), light);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    assert.equal(await paper(), dark);
+    await page.click('.theme-btn');
+    assert.equal(await paper(), light);
+});
+
+test('the timer fits the screen without scrolling, and nothing covers the settings', async () => {
+    for (const [width, height] of [[280, 600], [320, 480], [360, 560], [390, 664], [568, 320], [844, 340], [932, 430], [768, 1024], [1024, 600], [1366, 650], [1920, 950], [3840, 2160]]) {
+        const { page } = await open();
+        await page.setViewportSize({ width, height });
+        const extra = () => page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
+        assert.deepEqual(await extra(), [0, 0], `${width}x${height}`);
+        await page.click('.settings-btn');
+        assert.equal((await extra())[0], 0, `${width}x${height} settings`);
+        for (const control of await page.locator('button, input').all()) await control.click({ trial: true, timeout: 2000 });
+        await page.close();
+    }
+});
+
 test('damaged saved data falls back to the defaults', async () => {
     const { page, state, text } = await open();
     for (const [settings, stats] of [['{', '{'], ['null', '[]'], ['{"focusTime":"-5","shortBreak":"x"}', '{"sessions":"x"}']]) {

@@ -1,4 +1,4 @@
-/* Colours and dots are Shiori's (src/ui/base.css): warm paper, one orange accent, light or dark with the system. */
+/* Colours and dots are Shiori's (src/ui/base.css): warm paper, one orange accent, light or dark with the system or the 🌓 button. */
 :root {
     --paper: light-dark(#f3ece2, #171614);
     --sheet: light-dark(#fbf7f1, #22201d);
@@ -12,10 +12,20 @@
     --shadow-float: 0 16px 40px light-dark(rgb(42 33 24 / .2), rgb(0 0 0 / .5));
     --r-ctl: 6px;
     --r-float: 12px;
-    --ring: clamp(10rem, min(66vw, 34vh), 20rem);
+    --gap: clamp(.5rem, 2svh, 1.25rem);
+    --ring: clamp(7.5rem, min(66vw, 76svh - 15.5rem), 20rem); /* what the rest of the card leaves free */
     color-scheme: light dark;
     /* everything is in rem, so the whole app grows on large screens */
-    font-size: clamp(100%, min(1.1vw, 1.8vh), 200%);
+    font-size: clamp(100%, min(2.2vw, 1.8svh), 250%);
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+/* "only": else a browser's automatic dark mode repaints it, though you chose light */
+:root[data-theme="light"] {
+    color-scheme: only light;
 }
 
 * {
@@ -36,14 +46,15 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: 1rem;
+    padding: clamp(.5rem, 2svh, 1rem) max(1rem, env(safe-area-inset-right)) clamp(.5rem, 2svh, 1rem) max(1rem, env(safe-area-inset-left));
 }
 
 .container {
+    position: relative;
     text-align: center;
     width: 100%;
     max-width: 32rem;
-    padding: clamp(1.25rem, 5vw, 2rem);
+    padding: clamp(.75rem, 4svh, 2rem) clamp(1rem, 5vw, 2rem);
     background: var(--sheet);
     border: 1px solid var(--line);
     border-radius: var(--r-float);
@@ -59,13 +70,13 @@ h1 {
 
 .mode {
     color: var(--ink-2);
-    margin-bottom: 1.25rem;
+    margin-bottom: var(--gap);
 }
 
 .timer-circle {
     width: var(--ring);
     height: var(--ring);
-    margin: 0 auto 1.25rem;
+    margin: 0 auto var(--gap);
     position: relative;
 }
 
@@ -122,6 +133,7 @@ button:hover {
 
 .reset-btn,
 .settings-btn,
+.theme-btn,
 .mode-btn {
     background: transparent;
     color: var(--ink);
@@ -131,9 +143,20 @@ button:hover {
 
 .reset-btn:hover,
 .settings-btn:hover,
+.theme-btn:hover,
 .mode-btn:hover {
     background: var(--ai-soft);
     filter: none;
+}
+
+.theme-btn {
+    position: absolute;
+    top: .5rem;
+    left: .5rem; /* the settings can open on the right */
+    z-index: 1; /* above the square around the ring */
+    width: 2.75rem;
+    padding: 0;
+    border-color: transparent;
 }
 
 .ripple-effect {
@@ -148,13 +171,13 @@ button:hover {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: .75rem;
-    margin-bottom: .75rem;
+    margin-bottom: min(.75rem, var(--gap));
 }
 
 .mode-selector {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    margin-bottom: 1.25rem;
+    margin-bottom: var(--gap);
 }
 
 .mode-btn {
@@ -189,11 +212,11 @@ button:hover {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: .75rem;
-    margin-bottom: 1.25rem;
+    margin-bottom: var(--gap);
 }
 
 .info-item {
-    padding: .6rem;
+    padding: clamp(.25rem, 1svh, .6rem);
     border: 1px solid var(--line);
     border-radius: var(--r-float);
 }
@@ -211,10 +234,14 @@ button:hover {
     font-variant-numeric: tabular-nums;
 }
 
+.settings-btn {
+    justify-self: center;
+}
+
 .settings-panel {
     display: none;
-    margin-top: 1.25rem;
-    padding-top: 1.25rem;
+    margin-top: var(--gap);
+    padding-top: var(--gap);
     border-top: 1px solid var(--line);
     text-align: left;
 }
@@ -225,19 +252,24 @@ button:hover {
 
 .settings-grid {
     display: grid;
-    gap: 1rem;
+    gap: .5rem;
+}
+
+.setting-group:has(> input) {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
 }
 
 .setting-group label {
-    display: block;
+    flex: 1;
     font-size: .9rem;
     color: var(--ink-2);
 }
 
 .setting-group input[type="number"] {
-    width: 100%;
+    width: 5.5rem;
     min-height: 2.75rem;
-    margin-top: .25rem;
     padding: 0 .75rem;
     font: inherit;
     color: var(--ink);
@@ -261,7 +293,6 @@ button:hover {
 }
 
 .checkbox-group label {
-    flex: 1;
     padding: .6rem 0;
     color: var(--ink);
     cursor: pointer;
@@ -269,7 +300,7 @@ button:hover {
 
 .save-settings-btn {
     width: 100%;
-    margin-top: 1rem;
+    margin-top: .75rem;
 }
 
 /* hidden by opacity: screen readers skip messages in a display: none element */
@@ -277,9 +308,9 @@ button:hover {
     opacity: 0;
     pointer-events: none;
     position: fixed;
-    top: 1rem;
-    right: 1rem;
-    z-index: 1;
+    top: max(1rem, env(safe-area-inset-top));
+    right: max(1rem, env(safe-area-inset-right));
+    z-index: 2;
     max-width: calc(100vw - 2rem);
     padding: .75rem 1rem;
     background: var(--sheet);
@@ -293,10 +324,10 @@ button:hover {
     opacity: 1;
 }
 
-/* short and wide (a phone on its side): the timer on the left, everything else on the right */
-@media (min-width: 540px) and (max-height: 540px) {
+/* short and wide (a phone on its side, a low window): the timer on the left, everything else on the right */
+@media (min-width: 540px) and (max-height: 600px) {
     :root {
-        --ring: clamp(10rem, min(38vw, 64vh), 20rem);
+        --ring: clamp(10rem, min(36vw, 100svh - 5rem), 20rem);
     }
 
     .container {
@@ -304,7 +335,7 @@ button:hover {
         grid-template-columns: auto minmax(0, 1fr);
         column-gap: 1.5rem;
         max-width: 48rem;
-        padding: 1rem 1.25rem;
+        padding: clamp(.75rem, 4svh, 1.5rem) 1.25rem;
     }
 
     .container > * {
@@ -322,26 +353,66 @@ button:hover {
         grid-column: 1 / -1;
     }
 
+    .container > .theme-btn {
+        grid-column: auto;
+    }
+
+    .settings-grid {
+        grid-template-columns: 1fr 1fr;
+        column-gap: 1.5rem;
+    }
+
+    .setting-group:last-child {
+        grid-area: 1 / 2 / span 3;
+    }
+
     h1 {
         font-size: 1.4rem;
     }
+}
 
-    .mode,
-    .mode-selector,
-    .info-row {
-        margin-bottom: .6rem;
+/* room beside the card: the settings open there, so nothing has to scroll */
+@media (min-width: 900px) {
+    .container:has(> .settings-panel.active) {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 2rem;
+        max-width: 60rem;
     }
 
-    .controls {
-        margin-bottom: .5rem;
+    .container > .settings-panel {
+        grid-column: -2;
+        grid-row: 1 / span 7;
+        align-self: center;
+        margin: 0;
+        padding: 0 0 0 2rem;
+        border-top: 0;
+        border-left: 1px solid var(--line);
     }
 
-    .info-item {
-        padding: .25rem;
+    .settings-grid {
+        grid-template-columns: none;
     }
 
-    .settings-btn {
-        justify-self: center;
+    .setting-group:last-child {
+        grid-area: auto;
+    }
+}
+
+@media (min-width: 900px) and (min-height: 601px) {
+    .container:has(> .settings-panel.active) > :not(.settings-panel, .theme-btn) {
+        grid-column: 1;
+    }
+}
+
+@media (min-width: 900px) and (max-height: 600px) {
+    .container:has(> .settings-panel.active) {
+        grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 1.25rem;
+    }
+
+    .container > .settings-panel {
+        padding-left: 1.25rem;
     }
 }
 
